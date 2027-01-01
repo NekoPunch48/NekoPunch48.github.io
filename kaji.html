@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>家事分担ルーレット</title>
+<style>
+:root{--bg:#fff;--sub:#eef3f8;--ink:#14213d;--blue:#0b4ea2;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1420;--sub:#172233;--ink:#e8eef7;--blue:#6aa9f0;--on:#0d1420;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN",sans-serif}
+main{max-width:420px;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 40px}
+a{color:var(--blue);font-weight:bold}
+h1{border-bottom:4px solid var(--blue);padding-bottom:8px;font-size:1.5rem}
+input,button{font:inherit;font-size:1rem;padding:10px;border:2px solid var(--blue);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{cursor:pointer;font-weight:bold}
+.row{display:flex;gap:8px;margin:8px 0}
+.row input{flex:1;min-width:0}
+#spin{width:100%;background:var(--blue);color:var(--on);font-size:1.25rem;padding:16px;margin:8px 0}
+.result{background:var(--sub);border-top:4px solid var(--blue);padding:4px 14px;margin:10px 0}
+li{line-height:1.8}
+</style>
+</head>
+<body>
+<main>
+  <a href="index.html">← トップへ</a>
+  <h1>家事分担ルーレット</h1>
+  <button id="spin">担当を決める</button>
+  <div id="result" aria-live="polite"></div>
+  <h2>担当する人</h2>
+  <div class="row"><input id="p0" aria-label="1人目"><input id="p1" aria-label="2人目"></div>
+  <h2>家事を編集</h2>
+  <div class="row"><input id="new" placeholder="家事を追加" aria-label="追加する家事"><button id="add">追加</button></div>
+  <div id="chores"></div>
+  <button id="reset">最初の状態に戻す</button>
+</main>
+<script>
+// 最初の家事リスト（配列）
+const first = { people:["夫","妻"], chores:["料理","買い物","献立作り","後片付け","皿洗い（食洗機）","床掃除（ロボット掃除機）","洗濯（ドラム式洗濯機）","トイレ掃除","お風呂掃除","ごみ捨て","ベッドメイキング","朝の支度","機械メンテナンス"], owner:[] };
+const $ = id => document.getElementById(id);
+const copy = () => JSON.parse(JSON.stringify(first));
+let data = copy();
+// 保存した内容があれば読み込む
+try { data = JSON.parse(localStorage.getItem("kaji")) || data; } catch (e) {}
+function save() { try { localStorage.setItem("kaji", JSON.stringify(data)); } catch (e) {} }
+function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+
+// owner は家事ごとの担当（0=1人目、1=2人目）。家事と同じ順番で持ちます
+if (!Array.isArray(data.owner)) data.owner = [];
+const decided = () => data.owner.length > 0;
+function button(text, fn) { const b = el("button", text); b.onclick = () => { fn(); save(); show(); }; return b; }
+function choreRow(i) {
+  const row = el("div", ""); row.className = "row";
+  const input = el("input", data.chores[i]); input.value = data.chores[i]; input.setAttribute("aria-label", "家事の名前");
+  input.onchange = () => { data.chores[i] = input.value; save(); show(); };
+  row.append(input);
+  if (decided()) row.append(button("→" + data.people[1 - data.owner[i]], () => data.owner[i] = 1 - data.owner[i]));
+  row.append(button("削除", () => { data.chores.splice(i, 1); data.owner.splice(i, 1); }));
+  return row;
+}
+function show() {
+  data.people.forEach((p, i) => $("p" + i).value = p);
+  const all = data.chores.map((_, i) => i);
+  // 担当を決めた後は、担当者ごとの枠の中で編集します
+  $("chores").replaceChildren(...(decided() ? [] : all.map(choreRow)));
+  $("result").replaceChildren(...(decided() ? [0, 1] : []).map(p => {
+    const mine = all.filter(i => data.owner[i] === p);
+    const box = el("div", ""); box.className = "result";
+    box.append(el("h2", `${data.people[p]}（${mine.length}件）`), ...mine.map(choreRow));
+    return box;
+  }));
+}
+$("spin").onclick = () => {
+  // 家事の順番を混ぜて、2人に交互に配る
+  const a = data.chores.map((_, i) => i);
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  const start = Math.floor(Math.random() * 2);
+  a.forEach((chore, n) => data.owner[chore] = (n + start) % 2);
+  save(); show();
+};
+$("add").onclick = () => {
+  const v = $("new").value.trim();
+  if (!v) return;
+  // 担当を決めた後なら、少ない方の人に入れる
+  if (decided()) data.owner.push(data.owner.filter(o => o === 0).length * 2 <= data.owner.length ? 0 : 1);
+  data.chores.push(v); $("new").value = ""; save(); show();
+};
+[0, 1].forEach(i => $("p" + i).onchange = e => { data.people[i] = e.target.value; save(); show(); });
+$("reset").onclick = () => { data = copy(); save(); show(); };
+show();
+</script>
+</body>
+</html>
